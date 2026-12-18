@@ -75,7 +75,9 @@ COPY docker/entrypoint.sh /usr/local/bin/mimi-entrypoint
 
 # Python libraries shared by both backends. torch and Triton are not listed
 # here: the CUDA base image provides 2.16.0+cu132 and Triton 3.9.0.
-RUN pip3 install --no-cache-dir -r /opt/mimi/requirements/common.txt \
+RUN --mount=type=cache,id=mimi-common-cp312-v1,target=/wheels,readonly \
+    (pip3 install --no-index --find-links=/wheels -r /opt/mimi/requirements/common.txt \
+     || pip3 install --find-links=/wheels -r /opt/mimi/requirements/common.txt) \
  && pip3 check
 
 # Persistent compile caches. Mount a named volume or host directory at /cache.

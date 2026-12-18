@@ -40,7 +40,13 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 # Ubuntu 24.04 provides Python 3.12. hipcc, rocprofv3 and the ROCm runtime
 # come from the pinned base image.
 # hadolint ignore=DL3008
-RUN apt-get update \
+ARG UBUNTU_MIRROR=https://mirrors.cloud.tencent.com/ubuntu
+RUN for file in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do \
+      if [ -f "$file" ]; then \
+        sed -Ei "s#https?://(archive|security)[.]ubuntu[.]com/ubuntu#${UBUNTU_MIRROR}#g" "$file"; \
+      fi; \
+    done \
+ && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update \
  && apt-get install -y --no-install-recommends \
       build-essential \
       ca-certificates \
@@ -61,6 +67,8 @@ RUN apt-get update \
       python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
+ARG PIP_INDEX_URL=https://mirrors.cloud.tencent.com/pypi/simple/
+ARG PIP_DEFAULT_TIMEOUT=180
 COPY versions.json /opt/mimi/versions.json
 COPY compat /opt/mimi/compat
 COPY requirements /opt/mimi/requirements
@@ -74,7 +82,9 @@ RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel
 
 # Install the official PyTorch 2.16.0 ROCm 10.1 wheel first so that the
 # shared requirements below cannot pull a CUDA/default torch from PyPI.
-RUN pip3 install --no-cache-dir -r /opt/mimi/requirements/rocm.txt \
+ARG ROCM_INDEX=https://mirror.sjtu.edu.cn/pytorch-wheels/rocm10.1
+RUN sed "s#https://download.pytorch.org/whl/rocm10.1#${ROCM_INDEX}#" /opt/mimi/requirements/rocm.txt > /tmp/rocm.txt \
+ && pip3 install --no-cache-dir -r /tmp/rocm.txt \
  && pip3 check
 
 # Python libraries shared by both backends.

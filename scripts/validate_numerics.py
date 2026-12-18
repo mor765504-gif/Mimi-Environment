@@ -53,8 +53,8 @@ def _sync(torch: Any) -> None:
 def _relative_frobenius(actual: Any, expected: Any) -> float:
     actual_cpu = actual.cpu().to(expected.cpu().dtype)
     expected_cpu = expected.cpu()
-    numerator = (actual_cpu - expected_cpu).double().norm(item=2).item()
-    denominator = expected_cpu.double().norm(item=2).item()
+    numerator = (actual_cpu - expected_cpu).double().norm(p=2).item()
+    denominator = expected_cpu.double().norm(p=2).item()
     return numerator / max(denominator, 1e-12)
 
 

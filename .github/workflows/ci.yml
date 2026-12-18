@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Static validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip pytest==9.2.0
+
+      - name: Compile Python, check Bash and run contract tests
+        run: |
+          python -m compileall -q scripts tests
+          bash -n docker/entrypoint.sh
+          python -m pytest -q tests
+
+      - name: ShellCheck the container entrypoint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck
+          shellcheck docker/entrypoint.sh
+
+      - name: Check the validation CLIs
+        run: |
+          python scripts/check_environment.py --help > /dev/null
+          python scripts/validate_numerics.py --help > /dev/null
+          python scripts/profile_smoke.py --help > /dev/null

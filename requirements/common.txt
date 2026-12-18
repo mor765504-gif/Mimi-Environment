@@ -1,0 +1,27 @@
+# Shared Python tooling for the NVIDIA CUDA and AMD ROCm images.
+#
+# Python 3.12. torch and Triton are installed by the backend-specific step:
+#   CUDA: supplied by the pinned pytorch/pytorch base image
+#   ROCm: requirements/rocm.txt
+#
+# These are top-level pins. Transitive dependencies are resolved by pip.
+
+# Sequence and training tooling
+transformers==5.27.1
+peft==0.22.0
+accelerate==1.16.0
+safetensors==0.8.0
+
+# Numerical and audio stack
+numpy==2.5.5
+scipy==1.18.1
+soundfile==0.14.0
+librosa==1.0.0
+soxr==1.2.0
+
+# Profiling, tracing and validation
+tensorboard==2.22.0
+py-spy==0.4.4
+pytest==9.2.0
+packaging==26.4
+typing-extensions==4.16.0

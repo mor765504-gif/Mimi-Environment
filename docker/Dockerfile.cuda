@@ -1,0 +1,90 @@
+# syntax=docker/dockerfile:1.7
+#
+# Mimi-Environment: NVIDIA CUDA 13.2 / cuDNN 9 / Python 3.12
+#
+# Build from the repository root:
+#   docker build --platform linux/amd64 -f docker/Dockerfile.cuda -t mimi-environment:cuda13.2 .
+#
+# The upstream image already carries PyTorch 2.16.0+cu132 and its paired
+# Triton. This Dockerfile keeps that toolchain authoritative, adds the shared
+# Mimi tooling, and fails the build if the versions drift.
+
+ARG BASE_IMAGE=pytorch/pytorch:2.16.0-cuda13.2-cudnn9-devel@sha256:3e83c99a7e9bc9dc7c7c6f48212cb7889368df98f14df72e171ffffec1254fbe
+FROM ${BASE_IMAGE}
+
+ARG MIMI_GIT_REVISION=unknown
+
+LABEL org.opencontainers.image.title="Mimi-Environment CUDA 13.2" \
+      org.opencontainers.image.description="PyTorch 2.16.0, Python 3.12, CUDA 13.2, cuDNN 9 development image for Mimi" \
+      org.opencontainers.image.source="https://github.com/mor765504-gif/Mimi-Environment" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="cuda13.2" \
+      org.opencontainers.image.revision="${MIMI_GIT_REVISION}"
+
+ENV MIMI_BACKEND=cuda \
+    MIMI_GIT_REVISION=${MIMI_GIT_REVISION} \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_BREAK_SYSTEM_PACKAGES=1 \
+    MIMI_CACHE_ROOT=/cache \
+    TORCHINDUCTOR_CACHE_DIR=/cache/torchinductor \
+    TRITON_CACHE_DIR=/cache/triton \
+    TORCH_EXTENSIONS_DIR=/cache/torch-extensions \
+    CUDA_CACHE_PATH=/cache/cuda-jit \
+    CUDA_CACHE_MAXSIZE=2147483648 \
+    CCACHE_DIR=/cache/ccache \
+    CCACHE_MAXSIZE=4G
+
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+# Audio I/O, C/C++ build tooling and cache helpers. Nsight Systems/Compute,
+# nvcc and the CUDA runtime come from the pinned base image.
+# hadolint ignore=DL3008
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential \
+      ca-certificates \
+      ccache \
+      cmake \
+      curl \
+      ffmpeg \
+      git \
+      libsndfile1 \
+      libsndfile1-dev \
+      libsoxr0 \
+      libsoxr-dev \
+      ninja-build \
+      pkg-config \
+ && rm -rf /var/lib/apt/lists/*
+
+# Shared configuration and validation tooling.
+COPY versions.json /opt/mimi/versions.json
+COPY compat /opt/mimi/compat
+COPY requirements /opt/mimi/requirements
+COPY scripts /opt/mimi/scripts
+COPY LICENSE /opt/mimi/LICENSE
+COPY docker/entrypoint.sh /usr/local/bin/mimi-entrypoint
+
+# Python libraries shared by both backends. torch and Triton are not listed
+# here: the CUDA base image provides 2.16.0+cu132 and Triton 3.9.0.
+RUN pip3 install --no-cache-dir -r /opt/mimi/requirements/common.txt \
+ && pip3 check
+
+# Persistent compile caches. Mount a named volume or host directory at /cache.
+RUN mkdir -p \
+      /cache/torchinductor \
+      /cache/triton \
+      /cache/torch-extensions \
+      /cache/cuda-jit \
+      /cache/ccache \
+ && chmod -R 1777 /cache \
+ && chmod 0755 /usr/local/bin/mimi-entrypoint
+
+# Build-time acceptance gate. --no-gpu is required because build hosts have
+# no GPU; hardware compatibility is checked again at runtime.
+RUN python3 /opt/mimi/scripts/check_environment.py --no-gpu --json
+
+WORKDIR /workspace
+
+ENTRYPOINT ["/usr/local/bin/mimi-entrypoint"]
+CMD ["bash"]

@@ -1,0 +1,101 @@
+# syntax=docker/dockerfile:1.7
+#
+# Mimi-Environment: AMD ROCm 10.1 / Ubuntu 24.04 / Python 3.12
+#
+# Build from the repository root:
+#   docker build --platform linux/amd64 -f docker/Dockerfile.rocm -t mimi-environment:rocm10.1 .
+#
+# The ROCm development image provides the HIP/C++ toolchain and the ROCm
+# runtime. PyTorch 2.16.0+rocm10.1 and its paired Triton come from the
+# official PyTorch ROCm wheel index; requirements/rocm.txt pins both.
+
+ARG BASE_IMAGE=rocm/dev-ubuntu-24.04:10.1.0-full@sha256:5ed1362ea542a928651e4c710b44024ebe98870f74159cb70f0265aec8ef0abe
+FROM ${BASE_IMAGE}
+
+ARG MIMI_GIT_REVISION=unknown
+
+LABEL org.opencontainers.image.title="Mimi-Environment ROCm 10.1" \
+      org.opencontainers.image.description="PyTorch 2.16.0, Python 3.12, ROCm 10.1 development image for Mimi" \
+      org.opencontainers.image.source="https://github.com/mor765504-gif/Mimi-Environment" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="rocm10.1" \
+      org.opencontainers.image.revision="${MIMI_GIT_REVISION}"
+
+ENV MIMI_BACKEND=rocm \
+    MIMI_GIT_REVISION=${MIMI_GIT_REVISION} \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_BREAK_SYSTEM_PACKAGES=1 \
+    MIMI_CACHE_ROOT=/cache \
+    TORCHINDUCTOR_CACHE_DIR=/cache/torchinductor \
+    TRITON_CACHE_DIR=/cache/triton \
+    TORCH_EXTENSIONS_DIR=/cache/torch-extensions \
+    MIOPEN_USER_DB_PATH=/cache/miopen/user-db \
+    MIOPEN_CUSTOM_CACHE_DIR=/cache/miopen/kernel-cache \
+    CCACHE_DIR=/cache/ccache \
+    CCACHE_MAXSIZE=4G
+
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+# Ubuntu 24.04 provides Python 3.12. hipcc, rocprofv3 and the ROCm runtime
+# come from the pinned base image.
+# hadolint ignore=DL3008
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential \
+      ca-certificates \
+      ccache \
+      cmake \
+      curl \
+      ffmpeg \
+      git \
+      libsndfile1 \
+      libsndfile1-dev \
+      libsoxr0 \
+      libsoxr-dev \
+      ninja-build \
+      pkg-config \
+      python3 \
+      python3-dev \
+      python3-pip \
+      python3-venv \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY versions.json /opt/mimi/versions.json
+COPY compat /opt/mimi/compat
+COPY requirements /opt/mimi/requirements
+COPY scripts /opt/mimi/scripts
+COPY LICENSE /opt/mimi/LICENSE
+COPY docker/entrypoint.sh /usr/local/bin/mimi-entrypoint
+
+# A current resolver is needed for the ROCm wheel and its rocm[...] extras.
+# hadolint ignore=DL3013
+RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel
+
+# Install the official PyTorch 2.16.0 ROCm 10.1 wheel first so that the
+# shared requirements below cannot pull a CUDA/default torch from PyPI.
+RUN pip3 install --no-cache-dir -r /opt/mimi/requirements/rocm.txt \
+ && pip3 check
+
+# Python libraries shared by both backends.
+RUN pip3 install --no-cache-dir -r /opt/mimi/requirements/common.txt \
+ && pip3 check
+
+# Persistent compile caches. Mount a named volume or host directory at /cache.
+RUN mkdir -p \
+      /cache/torchinductor \
+      /cache/triton \
+      /cache/torch-extensions \
+      /cache/miopen/user-db \
+      /cache/miopen/kernel-cache \
+      /cache/ccache \
+ && chmod -R 1777 /cache \
+ && chmod 0755 /usr/local/bin/mimi-entrypoint
+
+# Build-time acceptance gate. Hardware compatibility is checked at runtime.
+RUN python3 /opt/mimi/scripts/check_environment.py --no-gpu --json
+
+WORKDIR /workspace
+
+ENTRYPOINT ["/usr/local/bin/mimi-entrypoint"]
+CMD ["bash"]

@@ -1,0 +1,7 @@
+# The official PyTorch 2.16.0 ROCm 10.1 wheels.
+# torch requires rocm[device-all,libraries]==10.1.* and triton-rocm~=3.9.0;
+# both are resolved from the same official index.
+--extra-index-url https://download.pytorch.org/whl/rocm10.1
+torch==2.16.0+rocm10.1
+triton-rocm==3.9.0
+rocm[device-all,libraries]==10.1.0

@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "updated": "2026-12-18",
+  "note": "Compatibility data derived from the upstream PyTorch 2.16.0 build configuration. No image in this repository has been validated on physical GPUs yet.",
+  "cuda": {
+    "wheel": "torch==2.16.0+cu132 (x86_64, cp312)",
+    "compiled_sm_targets": [
+      "sm_75",
+      "sm_80",
+      "sm_86",
+      "sm_90",
+      "sm_100",
+      "sm_120"
+    ],
+    "min_compute_capability": 7.5,
+    "binary_compatibility": "A cubin built for sm_X.Y runs on devices with the same major version and a minor version >= Y. Therefore sm_86 SASS covers Ada (sm_89); Ada has no dedicated SASS in this wheel.",
+    "requested_targets": [
+      {
+        "gpu": "NVIDIA GeForce RTX 4060",
+        "compute_capability": "8.9",
+        "served_by": "sm_86"
+      },
+      {
+        "gpu": "NVIDIA GeForce RTX 3080 Ti",
+        "compute_capability": "8.6",
+        "served_by": "sm_86"
+      },
+      {
+        "gpu": "NVIDIA GeForce RTX 4080 Super",
+        "compute_capability": "8.9",
+        "served_by": "sm_86"
+      }
+    ],
+    "source": "https://github.com/pytorch/pytorch/blob/v2.16.0/.ci/wheel/linux/build_env_setup.py",
+    "verified_on_hardware": false
+  },
+  "rocm": {
+    "wheel": "torch==2.16.0+rocm10.1 (x86_64, cp312)",
+    "compiled_gfx_targets": [
+      "gfx908",
+      "gfx90a",
+      "gfx942",
+      "gfx950",
+      "gfx1030",
+      "gfx1100",
+      "gfx1101",
+      "gfx1102",
+      "gfx1103",
+      "gfx1150",
+      "gfx1151",
+      "gfx1200",
+      "gfx1201",
+      "gfx1250"
+    ],
+    "device_package_targets": [
+      "gfx1010",
+      "gfx1011",
+      "gfx1012",
+      "gfx1030",
+      "gfx1031",
+      "gfx1032",
+      "gfx1033",
+      "gfx1034",
+      "gfx1035",
+      "gfx1036",
+      "gfx1100",
+      "gfx1101",
+      "gfx1102",
+      "gfx1103",
+      "gfx1150",
+      "gfx1151",
+      "gfx1152",
+      "gfx1153",
+      "gfx1200",
+      "gfx1201",
+      "gfx1250",
+      "gfx908",
+      "gfx90a",
+      "gfx942",
+      "gfx950"
+    ],
+    "note": "The wheel's rocm[device-all,libraries] dependency installs device libraries for every device_package_targets entry, but PyTorch itself is compiled only for compiled_gfx_targets. A GPU outside compiled_gfx_targets is not supported by this wheel even when its device package is installed.",
+    "source": "https://github.com/pytorch/pytorch/blob/v2.16.0/.ci/docker/manywheel/build.sh",
+    "verified_on_hardware": false
+  }
+}

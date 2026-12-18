@@ -1,0 +1,51 @@
+name: mimi-environment
+
+services:
+  cuda:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.cuda
+    image: mimi-environment:cuda13.2
+    tty: true
+    stdin_open: true
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - mimi-cuda-cache:/cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities:
+                - gpu
+
+  rocm:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.rocm
+    image: mimi-environment:rocm10.1
+    tty: true
+    stdin_open: true
+    working_dir: /workspace
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    group_add:
+      - video
+      - render
+    ipc: host
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    volumes:
+      - .:/workspace
+      - mimi-rocm-cache:/cache
+
+volumes:
+  mimi-cuda-cache:
+  mimi-rocm-cache:

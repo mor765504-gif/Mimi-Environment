@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "python": "3.12",
+  "torch": "2.16.0",
+  "triton": "3.9.0",
+  "cuda": "13.2",
+  "cudnn_major": 9,
+  "rocm": "10.1",
+  "base_images": {
+    "cuda": "pytorch/pytorch:2.16.0-cuda13.2-cudnn9-devel@sha256:3e83c99a7e9bc9dc7c7c6f48212cb7889368df98f14df72e171ffffec1254fbe",
+    "rocm": "rocm/dev-ubuntu-24.04:10.1.0-full@sha256:5ed1362ea542a928651e4c710b44024ebe98870f74159cb70f0265aec8ef0abe"
+  },
+  "triton_distributions": {
+    "cuda": "triton",
+    "rocm": "triton-rocm"
+  }
+}

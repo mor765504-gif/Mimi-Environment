@@ -83,12 +83,20 @@ RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel
 # Install the official PyTorch 2.16.0 ROCm 10.1 wheel first so that the
 # shared requirements below cannot pull a CUDA/default torch from PyPI.
 ARG ROCM_INDEX=https://mirror.sjtu.edu.cn/pytorch-wheels/rocm10.1
-RUN sed "s#https://download.pytorch.org/whl/rocm10.1#${ROCM_INDEX}#" /opt/mimi/requirements/rocm.txt > /tmp/rocm.txt \
- && pip3 install --no-cache-dir -r /tmp/rocm.txt \
+RUN --mount=type=cache,id=mimi-rocm-cp312-v1,target=/rocm-wheels,readonly \
+    --mount=type=cache,id=mimi-common-cp312-v1,target=/wheels,readonly \
+    sed "s#https://download.pytorch.org/whl/rocm10.1#${ROCM_INDEX}#" /opt/mimi/requirements/rocm.txt > /tmp/rocm.txt \
+ && if compgen -G '/rocm-wheels/torch-2.16.0+rocm10.1-*.whl' > /dev/null \
+       && compgen -G '/rocm-wheels/triton_rocm-3.9.0-*.whl' > /dev/null; then \
+      pip3 install --find-links=/wheels -r /tmp/rocm.txt \
+        /rocm-wheels/torch-2.16.0+rocm10.1-*.whl /rocm-wheels/triton_rocm-3.9.0-*.whl; \
+    else pip3 install --find-links=/wheels -r /tmp/rocm.txt; fi \
  && pip3 check
 
 # Python libraries shared by both backends.
-RUN pip3 install --no-cache-dir -r /opt/mimi/requirements/common.txt \
+RUN --mount=type=cache,id=mimi-common-cp312-v1,target=/wheels,readonly \
+    (pip3 install --no-index --find-links=/wheels -r /opt/mimi/requirements/common.txt \
+     || pip3 install --find-links=/wheels -r /opt/mimi/requirements/common.txt) \
  && pip3 check
 
 # Persistent compile caches. Mount a named volume or host directory at /cache.

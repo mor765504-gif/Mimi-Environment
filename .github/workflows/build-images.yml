@@ -12,7 +12,7 @@ on:
           - rocm
         default: both
       push:
-        description: "Push the built image(s) to GHCR (otherwise build only)"
+        description: "Push the built image(s) to GHCR (otherwise build and validate only)"
         type: boolean
         default: false
 
@@ -26,22 +26,78 @@ concurrency:
 
 jobs:
   build:
-    name: Build on self-hosted x86-64 Docker host
+    name: Build, validate and optionally publish on the self-hosted 4060
     runs-on:
       - self-hosted
       - linux
       - x64
       - mimi-build
-    timeout-minutes: 720
+    timeout-minutes: 4320
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
 
-      - name: Compute a lowercase GHCR image name
+      - name: Compute the lowercase GHCR image name
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mimi-environment" >> "$GITHUB_ENV"
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+      - name: Build CUDA image
+        if: ${{ inputs.backend != 'rocm' }}
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg MIMI_GIT_REVISION="${GITHUB_SHA}" \
+            -f docker/Dockerfile.cuda \
+            -t "${IMAGE}:cuda13.2" .
+
+      - name: Validate CUDA image on the local RTX 4060
+        if: ${{ inputs.backend != 'rocm' }}
+        run: |
+          set +e
+          mkdir -p reports
+          docker run --rm --gpus all "${IMAGE}:cuda13.2" \
+            python3 /opt/mimi/scripts/check_environment.py \
+              --require-gpu --json \
+            > reports/cuda-environment.json
+          environment_rc=$?
+          docker run --rm --gpus all "${IMAGE}:cuda13.2" \
+            python3 /opt/mimi/scripts/validate_numerics.py --json \
+            > reports/cuda-numerics.json
+          numerics_rc=$?
+          echo "=== CUDA environment report ==="
+          cat reports/cuda-environment.json
+          echo "=== CUDA numerics report ==="
+          cat reports/cuda-numerics.json
+          echo "environment_rc=${environment_rc} numerics_rc=${numerics_rc}"
+          test "${environment_rc}" -eq 0 && test "${numerics_rc}" -eq 0
+
+      - name: Build ROCm image
+        if: ${{ inputs.backend != 'cuda' }}
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg MIMI_GIT_REVISION="${GITHUB_SHA}" \
+            -f docker/Dockerfile.rocm \
+            -t "${IMAGE}:rocm10.1" .
+
+      - name: Validate ROCm image software contract (no AMD GPU on this runner)
+        if: ${{ inputs.backend != 'cuda' }}
+        run: |
+          set +e
+          mkdir -p reports
+          docker run --rm "${IMAGE}:rocm10.1" \
+            python3 /opt/mimi/scripts/check_environment.py --no-gpu --json \
+            > reports/rocm-environment.json
+          environment_rc=$?
+          echo "=== ROCm environment report ==="
+          cat reports/rocm-environment.json
+          echo "environment_rc=${environment_rc}"
+          test "${environment_rc}" -eq 0
+
+      - name: Upload validation reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mimi-validation-${{ github.run_id }}
+          path: reports/
+          if-no-files-found: ignore
 
       - name: Log in to GHCR
         if: ${{ inputs.push }}
@@ -51,26 +107,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build CUDA image
-        if: ${{ inputs.backend != 'rocm' }}
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: docker/Dockerfile.cuda
-          platforms: linux/amd64
-          push: ${{ inputs.push }}
-          tags: ${{ env.IMAGE }}:cuda13.2
-          build-args: |
-            MIMI_GIT_REVISION=${{ github.sha }}
+      - name: Push CUDA image
+        if: ${{ inputs.push && inputs.backend != 'rocm' }}
+        run: docker push "${IMAGE}:cuda13.2"
 
-      - name: Build ROCm image
-        if: ${{ inputs.backend != 'cuda' }}
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: docker/Dockerfile.rocm
-          platforms: linux/amd64
-          push: ${{ inputs.push }}
-          tags: ${{ env.IMAGE }}:rocm10.1
-          build-args: |
-            MIMI_GIT_REVISION=${{ github.sha }}
+      - name: Push ROCm image
+        if: ${{ inputs.push && inputs.backend != 'cuda' }}
+        run: docker push "${IMAGE}:rocm10.1"

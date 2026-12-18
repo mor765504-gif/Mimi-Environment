@@ -237,8 +237,9 @@ repository or bake them into an image.
   检查），不依赖 GPU，也不拉取基础镜像。
 - [.github/workflows/build-images.yml](.github/workflows/build-images.yml)：
   手动触发的镜像构建，需要已注册且带 `mimi-build` 标签的自托管 Linux x86-64
-  runner（Docker + 足够磁盘）。默认 **不推送**；只有显式勾选 `push` 才会推送到
-  GHCR。当前没有已发布的镜像。
+  runner（Docker + 足够磁盘；CUDA 验收需要宿主 GPU 和 NVIDIA Container
+  Toolkit）。它使用宿主 Docker daemon 构建，先验证 NVIDIA 镜像，再按需推送；
+  默认 **不推送**，只有显式勾选 `push` 才会推送到 GHCR。当前没有已发布的镜像。
 
 ## 上游来源
 
